@@ -24,6 +24,7 @@ Two actions, unbound until you bind them (Settings → PengVIn → Controls):
 
 - **Autodrive: cruise**: the game's own driver takes the wheel and drives you around.
 - **Autodrive: to the waypoint**: it drives you to the map waypoint and says when you have arrived.
+  While autodrive drives, steadying, the speed limit and the Sport gearbox are off: the game's driver is left alone.
 
 It obeys the lights and goes round other cars, at the pace you set (Calm, Normal or Fast: about 55, 70 or 110 km/h).
 Press the action again, **brake** (left trigger), or leave the vehicle to take over.
@@ -44,6 +45,11 @@ eased off as you near the speed limit of the road you are on, so the vehicle set
 last tenth of its travel) and it lets go, like a kickdown. Only the engine is eased, never the brakes: over the
 limit, or downhill, the vehicle coasts. Off roads, or where the game gives no believable limit, nothing is held.
 Works with a controller and a keyboard.
+
+## Known in 1.7.3
+
+- **The Sport gearbox does not engage yet.** The gearbox is found, but its fields lie elsewhere than expected, so the
+  mod leaves it to the game (and logs what it read). Everything else was seen working in the game.
 
 ## For HUD mods
 

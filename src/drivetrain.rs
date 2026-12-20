@@ -79,6 +79,21 @@ pub fn parts(mem: &impl Mem, base: usize, id: u32) -> Option<(usize, usize)> {
     }
 }
 
+/// Why no gearbox was found for the vehicle at `at`, for the log: the step that failed and what was read there.
+pub fn why(mem: &impl Mem, base: usize, at: Option<[f32; 3]>) -> String {
+    let Some(at) = at else { return "the title gave no position".to_owned() };
+    let Some(id) = vehicle_id(mem, base, at) else { return format!("no vehicle in the pool within 2 m of {at:.1?}") };
+    let Some(cols) = u32_at(mem, base + COLS).filter(|c| (0x1D..=256).contains(c)) else { return "the parts tables read wrong".to_owned() };
+    let (Some((g, gs)), Some((e, es))) = (component(mem, base, id, cols, 0x10), component(mem, base, id, cols, 0x12)) else {
+        return format!("vehicle {id:#x} has no gearbox or no engine row");
+    };
+    let i = |o: usize| i32_at(mem, g + o).map_or("?".to_owned(), |v| v.to_string());
+    format!(
+        "vehicle {id:#x}, rows of {gs:#x} and {es:#x} bytes; ints at c4 {}, cc {}, d4 {}, d8 {}, dc {}, e0 {}, e4 {}, e8 {}; redline {:?}, spin {:?}",
+        i(0xC4), i(0xCC), i(0xD4), i(0xD8), i(0xDC), i(0xE0), i(0xE4), i(0xE8), f32_at(mem, g + REDLINE), f32_at(mem, e + SPIN),
+    )
+}
+
 /// What a gearbox says, once it has been checked to look like a gearbox.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gears {
@@ -191,6 +206,15 @@ mod tests {
         m
     }
     fn highest(m: &Fake) -> i32 { i32_at(m, BOX + HIGHEST).unwrap() }
+
+    #[test]
+    fn why_names_the_step_that_failed() {
+        let m = title(3, 0.5);
+        assert_eq!(why(&m, BASE, None), "the title gave no position");
+        assert!(why(&m, BASE, Some([0.0, 0.0, 0.0])).starts_with("no vehicle in the pool within 2 m of [0.0, 0.0, 0.0]"));
+        let found = why(&m, BASE, Some([100.0, 200.0, 10.0]));
+        assert!(found.starts_with("vehicle 0x40005, rows of 0x108 and 0x218 bytes; ints at c4 3, cc 3,"), "{found}");
+    }
 
     #[test]
     fn the_gearbox_is_found_and_read() {

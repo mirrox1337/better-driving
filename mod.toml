@@ -1,5 +1,5 @@
 name = "Better Driving"
-version = "1.7.1"
+version = "1.7.3"
 author = "mirrox1337"
 description = "Steadier launches and corners without changing the feel, optional engine power, a car that holds together and a seatbelt."
 library = "libbetter_driving.so"

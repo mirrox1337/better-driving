@@ -192,8 +192,12 @@ impl Driving {
             let pace = u64::from(PACE[(cfg.get_choice(self.id(9)) as usize).min(PACE.len() - 1)].to_bits());
             if let (Some(c), true) = (car, next != 0 && (next != s.auto || fresh)) {
                 if next == 2 {
+                    // exactly ViceMenu's call, which is seen working: the three cells after the speed are 0. Up to 1.7.2
+                    // the wander task's style (786603) went into the third, the likely reason the driver seemed confused.
                     let to = call(GET_WAYPOINT_COORDS, &[]).unwrap_or([0; 2]);
-                    call(TASK_VEHICLE_DRIVE_TO_COORD, &[me.0, me.1, c.0, c.1, to[0], to[1], pace, 0, 0, STYLE, u64::from(10f32.to_bits()), u64::from((-1f32).to_bits())]);
+                    call(TASK_VEHICLE_DRIVE_TO_COORD, &[me.0, me.1, c.0, c.1, to[0], to[1], pace, 0, 0, 0, u64::from(10f32.to_bits()), u64::from((-1f32).to_bits())]);
+                    let xyz = |v: [u64; 2]| [f32::from_bits(v[0] as u32), f32::from_bits((v[0] >> 32) as u32), f32::from_bits(v[1] as u32)];
+                    self.host.log(LogLevel::Info, &format!("autodrive to the waypoint at {:.0?}, from {:.0?}", xyz(to), call(GET_ENTITY_COORDS, &[c.0, c.1, 1]).map(xyz)));
                 } else {
                     call(TASK_VEHICLE_DRIVE_WANDER, &[me.0, me.1, c.0, c.1, pace, STYLE, 0]);
                     call(SET_DRIVE_TASK_CRUISE_SPEED, &[me.0, me.1, pace]);
@@ -226,7 +230,7 @@ impl Driving {
                     s.id = at.and_then(|at| drivetrain::vehicle_id(&mem, self.host.title_base(), at));
                     let found = s.id.and_then(|id| drivetrain::parts(&mem, self.host.title_base(), id)).and_then(|(g, e)| drivetrain::gears(&mem, g, e));
                     if !std::mem::replace(&mut s.box_said, true) {
-                        self.host.log(LogLevel::Info, &format!("gearbox: {}", found.map_or("not found; left to the game".to_owned(), |g| format!("found, gear {} of {} (first is {}), revs {:.2}", g.engaged, g.highest, g.first, g.revs))));
+                        self.host.log(LogLevel::Info, &format!("gearbox: {}", found.map_or_else(|| format!("not found; left to the game ({})", drivetrain::why(&mem, self.host.title_base(), at)), |g| format!("found, gear {} of {} (first is {}), revs {:.2}", g.engaged, g.highest, g.first, g.revs))));
                     }
                 }
                 s.parts = s.id.and_then(|id| drivetrain::parts(&mem, self.host.title_base(), id));
@@ -265,8 +269,9 @@ impl Driving {
             set(SET_VEHICLE_CHEAT_POWER_INCREASE, car, u64::from(power.to_bits()));
             s.powered = power != 1.0;
         }
+        // not while autodrive has the wheel: the title's driver steers by its own model of the car
         // steadying: a push against the sideways speed, across the vehicle, while all wheels are on the road
-        let steadied = on && !s.paused && (s.kind == 1 || (s.kind == 2 && cfg.get_bool(self.id(7))));
+        let steadied = on && !s.paused && s.auto == 0 && (s.kind == 1 || (s.kind == 2 && cfg.get_bool(self.id(7))));
         let (launch, corner) = if steadied { (cfg.get_choice(self.id(1)) as usize, cfg.get_choice(self.id(6)) as usize) } else { (0, 0) };
         (s.shared.steady, s.shared.steadying) = (launch + corner > 0, launch + corner > 0 && s.clock - s.pushed_at < 0.5);
         if launch + corner > 0 {
