@@ -2,7 +2,7 @@
 # The path expects PengVIn's source in a folder named PengVIn beside this one.
 [package]
 name = "better-driving"
-version = "1.7.3"
+version = "1.7.4"
 edition = "2024"
 license = "MIT"
 publish = false

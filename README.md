@@ -46,10 +46,11 @@ last tenth of its travel) and it lets go, like a kickdown. Only the engine is ea
 limit, or downhill, the vehicle coasts. Off roads, or where the game gives no believable limit, nothing is held.
 Works with a controller and a keyboard.
 
-## Known in 1.7.3
+## Known in 1.7.4
 
-- **The Sport gearbox does not engage yet.** The gearbox is found, but its fields lie elsewhere than expected, so the
-  mod leaves it to the game (and logs what it read). Everything else was seen working in the game.
+- **The Sport gearbox is not yet confirmed in the game.** 1.7.4 moves its fields to where a test drive showed them.
+  The mod checks that what it reads looks like a gearbox before it writes, and otherwise leaves it to the game and
+  logs what it read. Set *Gearbox* to *Game's own* if shifting feels wrong.
 
 ## For HUD mods
 

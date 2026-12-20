@@ -31,12 +31,15 @@ const POOLS: usize = 0x0ABB_E7C0;
 const COLS: usize = 0x0ABB_DFE4;
 const INDEX: usize = 0x0ABB_DFF0;
 const STORE: usize = 0x0ABB_E000;
-// In a gearbox row:
-const ENGAGED: usize = 0xC4;
+// In a gearbox row. Driving Overhaul's numbers count from the gearbox its hook is handed, which begins 0x10 into the
+// row: seen in the game (a six-speed standing in first read 1 at 0xD4 and 0xDC, 7 gears at 0xE4, 6 at 0xE8, and
+// nothing sensible at Driving Overhaul's own numbers). FIRST at 0xF8 follows from the same shift and is checked by
+// `gears` before anything is written.
 const REDLINE: usize = 0xC8;
-const WANTED: usize = 0xCC;
-const HIGHEST: usize = 0xD8;
-const FIRST: usize = 0xE8;
+const ENGAGED: usize = 0xD4;
+const WANTED: usize = 0xDC;
+const HIGHEST: usize = 0xE8;
+const FIRST: usize = 0xF8;
 const SPIN: usize = 0x12C; // in an engine row: radians a second
 
 fn stands(mem: &impl Mem, ent: usize) -> Option<[f32; 3]> {
@@ -89,8 +92,8 @@ pub fn why(mem: &impl Mem, base: usize, at: Option<[f32; 3]>) -> String {
     };
     let i = |o: usize| i32_at(mem, g + o).map_or("?".to_owned(), |v| v.to_string());
     format!(
-        "vehicle {id:#x}, rows of {gs:#x} and {es:#x} bytes; ints at c4 {}, cc {}, d4 {}, d8 {}, dc {}, e0 {}, e4 {}, e8 {}; redline {:?}, spin {:?}",
-        i(0xC4), i(0xCC), i(0xD4), i(0xD8), i(0xDC), i(0xE0), i(0xE4), i(0xE8), f32_at(mem, g + REDLINE), f32_at(mem, e + SPIN),
+        "vehicle {id:#x}, rows of {gs:#x} and {es:#x} bytes; ints at d4 {}, dc {}, e0 {}, e4 {}, e8 {}, ec {}, f4 {}, f8 {}; redline {:?}, spin {:?}",
+        i(0xD4), i(0xDC), i(0xE0), i(0xE4), i(0xE8), i(0xEC), i(0xF4), i(0xF8), f32_at(mem, g + REDLINE), f32_at(mem, e + SPIN),
     )
 }
 
@@ -213,7 +216,7 @@ mod tests {
         assert_eq!(why(&m, BASE, None), "the title gave no position");
         assert!(why(&m, BASE, Some([0.0, 0.0, 0.0])).starts_with("no vehicle in the pool within 2 m of [0.0, 0.0, 0.0]"));
         let found = why(&m, BASE, Some([100.0, 200.0, 10.0]));
-        assert!(found.starts_with("vehicle 0x40005, rows of 0x108 and 0x218 bytes; ints at c4 3, cc 3,"), "{found}");
+        assert!(found.starts_with("vehicle 0x40005, rows of 0x108 and 0x218 bytes; ints at d4 3, dc 3,"), "{found}");
     }
 
     #[test]
