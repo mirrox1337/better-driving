@@ -45,6 +45,26 @@ last tenth of its travel) and it lets go, like a kickdown. Only the engine is ea
 limit, or downhill, the vehicle coasts. Off roads, or where the game gives no believable limit, nothing is held.
 Works with a controller and a keyboard.
 
+## For HUD mods
+
+With **Tell HUD mods** on (the default), Better Driving writes what it is doing to
+`<mods>/.pengvin/data/better-driving/hud-state.txt`: when something changes, and every two seconds as a sign of life.
+Pulse Dash (a ViceHook speedometer) shows it. Version 1 of the file, one `key=value` a line (the
+format is `shared_text` in `src/logic.rs`, with a test that pins it):
+
+| Key | Values |
+|---|---|
+| `v` | `1` |
+| `beat` | rises with every write: a file whose beat stands still is left over |
+| `driving` | `1` while you drive a vehicle the mod works on |
+| `gearbox`, `holding` | `game` or `sport`; `1` while Sport holds a gear |
+| `limit`, `limit_ms`, `limiting` | `on`/`off`; the road's limit in m/s (`0.0`: none here); `1` while the engine is eased off |
+| `steady`, `steadying` | `on`/`off`; `1` if it pushed within the last half second |
+| `auto` | `0` off, `1` cruising, `2` to the waypoint |
+| `power` | the engine power chosen, `1.00` for the game's own |
+
+Keys are only ever added; a reader should skip what it does not know.
+
 ## Steadying
 
 This is not a "GTA V feel" mod. The car keeps the game's own weight, body roll, power, gearing and top speed, and it

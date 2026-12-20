@@ -87,6 +87,32 @@ pub fn across_along(v: [f32; 3], forward: [f32; 3]) -> (f32, f32) {
     ((v[0] * forward[1] - v[1] * forward[0]) / flat, v[0] * forward[0] + v[1] * forward[1] + v[2] * forward[2])
 }
 
+/// What Better Driving tells other mods (a speedometer) about itself, once it is running.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shared {
+    pub driving: bool,   // the player drives a vehicle this mod works on
+    pub sport: bool,     // the Sport gearbox is chosen (cars)
+    pub holding: bool,   // and it is holding a gear now
+    pub limit: bool,     // the speed limit is followed
+    pub limit_ms: f32,   // the road's limit in m/s; 0 when there is none to follow here
+    pub limiting: bool,  // the engine is being eased off for it now
+    pub steady: bool,    // steadying is on for this vehicle
+    pub steadying: bool, // and it pushed within the last half second
+    pub auto: u8,        // autodrive: 0 off, 1 cruising, 2 to the waypoint
+    pub power: f32,      // the engine power chosen, 1 for the title's own
+}
+
+/// The shared state as text, version 1: one `key=value` a line. `beat` rises with every write, so a reader can tell
+/// a file that is being kept up from one left behind. Keys are only ever added; a reader skips what it does not know.
+pub fn shared_text(s: &Shared, beat: u64) -> String {
+    let b = u8::from;
+    format!(
+        "v=1\nbeat={beat}\ndriving={}\ngearbox={}\nholding={}\nlimit={}\nlimit_ms={:.1}\nlimiting={}\nsteady={}\nsteadying={}\nauto={}\npower={:.2}\n",
+        b(s.driving), if s.sport { "sport" } else { "game" }, b(s.holding), if s.limit { "on" } else { "off" },
+        if s.limit_ms.is_finite() { s.limit_ms } else { 0.0 }, b(s.limiting), if s.steady { "on" } else { "off" }, b(s.steadying), s.auto, s.power,
+    )
+}
+
 /// How much more help a wet road gets: up to half as much again in a downpour (the title's rain level, 0 to 1).
 pub fn wet(rain: f32) -> f32 {
     1.0 + 0.5 * if rain.is_finite() { rain.clamp(0.0, 1.0) } else { 0.0 }
@@ -218,6 +244,15 @@ mod tests {
         assert!(near(across_along([-5.0, 0.0, 0.0], [1.0, 0.0, 0.0]), (0.0, -5.0)), "reversing");
         assert!(near(across_along([4.0, 4.0, 0.0], [0.70710678, 0.70710678, 0.0]), (0.0, 5.656854)), "straight ahead: no slide");
         assert_eq!(across_along([1.0, 1.0, 0.0], [0.0, 0.0, 1.0]).0.is_finite(), true, "pointing straight up: no division by zero");
+    }
+
+    #[test]
+    fn the_shared_state_is_plain_lines_a_reader_can_split() {
+        let text = shared_text(&Shared { driving: true, sport: true, holding: true, limit: true, limit_ms: 13.89, limiting: false, steady: true, steadying: true, auto: 2, power: 1.25 }, 7);
+        assert_eq!(text, "v=1\nbeat=7\ndriving=1\ngearbox=sport\nholding=1\nlimit=on\nlimit_ms=13.9\nlimiting=0\nsteady=on\nsteadying=1\nauto=2\npower=1.25\n");
+        let idle = shared_text(&Shared { limit_ms: f32::NAN, power: 1.0, ..Shared::default() }, 0);
+        assert_eq!(idle, "v=1\nbeat=0\ndriving=0\ngearbox=game\nholding=0\nlimit=off\nlimit_ms=0.0\nlimiting=0\nsteady=off\nsteadying=0\nauto=0\npower=1.00\n");
+        assert!(text.lines().all(|l| l.split_once('=').is_some_and(|(k, v)| !k.is_empty() && !v.is_empty())), "every line is key=value");
     }
 
     #[test]

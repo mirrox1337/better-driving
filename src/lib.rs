@@ -18,7 +18,7 @@ use std::sync::Mutex;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
-use logic::{LEVEL_NAMES, LIMIT_NAMES, PACE, PACE_NAMES, POWER, POWER_NAMES};
+use logic::{Shared, LEVEL_NAMES, LIMIT_NAMES, PACE, PACE_NAMES, POWER, POWER_NAMES};
 use pengvin_mod::actions::ActionId;
 use pengvin_mod::{Host, LogLevel, NativeMod, declare_mod};
 
@@ -99,6 +99,11 @@ struct State {
     parts: Option<(usize, usize)>, // its gearbox and engine rows, looked up afresh twice a second
     held: Option<(i32, i32)>,   // the gear held and the highest gear it replaced
     held_said: f64,
+    shared: Shared,             // what other mods are told, gathered each frame
+    pushed_at: f64,             // when the steadying last pushed
+    written: Shared,            // what the file says, and when it was written, and how often
+    written_at: f64,
+    beat: u64,
     box_said: bool,             // this vehicle's gearbox was written to the log
     limit_said: f32,     // the last limit written to the log
     auto: u8,      // autodrive: 0 off, 1 cruising, 2 to the waypoint
@@ -121,7 +126,7 @@ struct State {
 struct Driving {
     host: Host,
     state: Mutex<State>,
-    ids: [AtomicU32; 12],
+    ids: [AtomicU32; 13],
     ask: AtomicU8, // the autodrive mode an action asked for; 0 none
     pause: AtomicBool, // steadying switched off by the action, to compare
 }
@@ -142,6 +147,7 @@ impl Driving {
         // only a vehicle the player drives: as a passenger (a taxi) it is someone else's to drive. An empty driver's
         // seat (getting in) or no answer counts as driving.
         let car = car.filter(|c| call(GET_PED_IN_VEHICLE_SEAT, &[c.0, c.1, u64::from(u32::MAX)]).is_none_or(|r| (r[0], r[1]) == me || (r[0] | r[1]) == 0));
+        s.shared = Shared { driving: car.is_some(), auto: s.auto, power: 1.0, ..Shared::default() };
         let fresh = car != s.car;
         if fresh {
             if let Some((gearbox, engine)) = s.parts.take() {
@@ -191,6 +197,7 @@ impl Driving {
                 call(CLEAR_PED_TASKS, &[me.0, me.1, 1, 0]); // on foot the task has ended with the vehicle
             }
             s.auto = next;
+            s.shared.auto = next;
             if let Some(text) = say {
                 self.host.toast(text, 3000);
             }
@@ -204,6 +211,7 @@ impl Driving {
         };
         // Sport gearbox: cars only, and not while autodrive has the wheel
         let sport = on && s.auto == 0 && s.kind == 1 && cfg.get_choice(self.id(11)) == 1;
+        s.shared.sport = sport;
         if sport || s.held.is_some() {
             let mem = TitleMem(self.host.memory());
             if slow {
@@ -221,6 +229,7 @@ impl Driving {
             if let Some((gearbox, engine)) = s.parts {
                 let throttle = control(THROTTLE).max(self.host.input().pad_state(0).map_or(0.0, |p| p.right_trigger));
                 let g = drivetrain::step(&mem, gearbox, engine, sport, throttle, &mut s.held);
+                s.shared.holding = s.held.is_some();
                 if let (Some(g), Some(_)) = (g, s.held) && s.clock >= s.held_said {
                     s.held_said = s.clock + 10.0;
                     self.host.log(LogLevel::Info, &format!("gearbox: holding gear {} at revs {:.2}, throttle {throttle:.2}", g.engaged, g.revs));
@@ -240,10 +249,13 @@ impl Driving {
             // `max` passes over a NaN: the pad's trigger stands in when the title does not say
             let throttle = control(THROTTLE).max(self.host.input().pad_state(0).map_or(0.0, |p| p.right_trigger));
             share = logic::hold(follow, limit, f(GET_ENTITY_SPEED, &[car.0, car.1]), throttle);
+            // what `hold` follows: a limit that can be a road's
+            (s.shared.limit, s.shared.limit_ms, s.shared.limiting) = (true, if (5.0..=60.0).contains(&limit) { limit } else { 0.0 }, share < 1.0);
         }
         // engine power: every frame while it differs from the title's own, and back to that once (sending 1 every
         // frame could override a vehicle's own multiplier)
         let power = share * if on { POWER[(cfg.get_choice(self.id(2)) as usize).min(POWER.len() - 1)] } else { 1.0 };
+        s.shared.power = if on { POWER[(cfg.get_choice(self.id(2)) as usize).min(POWER.len() - 1)] } else { 1.0 };
         if power != 1.0 || s.powered {
             set(SET_VEHICLE_CHEAT_POWER_INCREASE, car, u64::from(power.to_bits()));
             s.powered = power != 1.0;
@@ -251,6 +263,7 @@ impl Driving {
         // steadying: a push against the sideways speed, across the vehicle, while all wheels are on the road
         let steadied = on && !s.paused && (s.kind == 1 || (s.kind == 2 && cfg.get_bool(self.id(7))));
         let (launch, corner) = if steadied { (cfg.get_choice(self.id(1)) as usize, cfg.get_choice(self.id(6)) as usize) } else { (0, 0) };
+        (s.shared.steady, s.shared.steadying) = (launch + corner > 0, launch + corner > 0 && s.clock - s.pushed_at < 0.5);
         if launch + corner > 0 {
             if yes(HAS_ENTITY_COLLIDED_WITH_ANYTHING, &[car.0, car.1]) {
                 s.rest_until = s.clock + AFTER_IMPACT;
@@ -279,6 +292,7 @@ impl Driving {
                 }
                 if a != 0.0 && yes(IS_VEHICLE_ON_ALL_WHEELS, &[car.0, car.1]) {
                     s.helped += 1;
+                    s.pushed_at = s.clock;
                     s.peak = s.peak.max(a.abs());
                     let force = [u64::from(a.to_bits()), 0]; // x | y << 32, then z
                     call(APPLY_FORCE_TO_ENTITY, &[car.0, car.1, 0, force[0], force[1], 0, 0, 0, 1, 0, 1, 1, 1]);
@@ -306,6 +320,27 @@ impl Driving {
     }
 }
 
+impl Driving {
+    /// Writes the shared state to `hud-state.txt` in this mod's data folder: when it changed (at most four times a
+    /// second) and every two seconds as a sign of life. Written whole to a second file and moved into place, so a
+    /// reader never sees half of it. A write that fails is tried again at the next sign of life, silently.
+    fn share(&self, s: &mut State) {
+        if !self.host.config().get_bool(self.id(12)) {
+            return;
+        }
+        let since = s.clock - s.written_at;
+        if !(since >= 2.0 || (since >= 0.25 && s.shared != s.written)) {
+            return;
+        }
+        (s.written, s.written_at, s.beat) = (s.shared.clone(), s.clock, s.beat + 1);
+        let dir = std::path::Path::new(self.host.data_dir());
+        let (to, part) = (dir.join("hud-state.txt"), dir.join("hud-state.part"));
+        if std::fs::write(&part, logic::shared_text(&s.shared, s.beat)).is_ok() {
+            let _ = std::fs::rename(&part, &to);
+        }
+    }
+}
+
 impl NativeMod for Driving {
     fn init(host: Host) -> Result<Self, String> {
         Ok(Self { host, state: Mutex::new(State::default()), ids: Default::default(), pause: AtomicBool::new(false), ask: AtomicU8::new(0) })
@@ -326,6 +361,7 @@ impl NativeMod for Driving {
             cfg.register_choice("pace", "Autodrive pace", "How fast autodrive cruises: about 55, 70 or 110 km/h. It obeys the lights.", &PACE_NAMES, 1, None, 0),
             cfg.register_choice("limit", "Follow the speed limit", "On part throttle the vehicle holds the road's speed limit. Floor the throttle to go past it.", &LIMIT_NAMES, 1, None, 0),
             cfg.register_choice("gearbox", "Gearbox", "Sport keeps a gear longer on part throttle, where the game's own shifts up early.", &GEARBOX_NAMES, 1, None, 0),
+            cfg.register_bool("share", "Tell HUD mods", "Writes what this mod is doing to a small file a speedometer can read (Pulse Dash shows it).", true, None, 0),
         ];
         for (slot, id) in self.ids.iter().zip(ids) {
             slot.store(id.ok_or("a setting could not be registered")?, Ordering::Relaxed);
@@ -360,8 +396,10 @@ impl NativeMod for Driving {
         let st = &mut *s;
         if let Err((signal, at)) = self.host.memory_ext().run_guarded(|| self.drive(st)) {
             st.broken = true;
+            st.shared = Shared::default();
             self.host.log(LogLevel::Warn, &format!("a native faulted (signal {signal} at {at:#x}); Better Driving is off until the next start"));
         }
+        self.share(st);
     }
 }
 
