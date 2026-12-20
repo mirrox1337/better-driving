@@ -1,0 +1,16 @@
+# Better Driving, a native PengVIn mod. Build with: cargo build --release
+# The path expects PengVIn's source in a folder named PengVIn beside this one.
+[package]
+name = "better-driving"
+version = "1.6.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pengvin-mod = { path = "../PengVIn/crates/pengvin-mod" }
+
+[workspace]
