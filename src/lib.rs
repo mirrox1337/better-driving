@@ -160,7 +160,9 @@ impl Driving {
             s.car = car;
             s.powered = false;
             s.kind = car.map_or(0, |c| {
-                let model = call(GET_ENTITY_MODEL, &[c.0, c.1]).map_or(0, |r| r[0] & 0xFFFF_FFFF);
+                // the whole 64-bit key: this title's model keys are wider than the 32-bit hash of earlier games, and half of
+                // one matches no model, which left every vehicle unrecognised (and every feature off) up to 1.7.0
+                let model = call(GET_ENTITY_MODEL, &[c.0, c.1]).map_or(0, |r| r[0]);
                 if yes(IS_THIS_MODEL_A_CAR, &[model]) || yes(IS_THIS_MODEL_A_QUADBIKE, &[model]) {
                     1
                 } else if yes(IS_THIS_MODEL_A_BIKE, &[model]) && !yes(IS_THIS_MODEL_A_BICYCLE, &[model]) {
@@ -169,6 +171,9 @@ impl Driving {
                     0
                 }
             });
+            if car.is_some() {
+                self.host.log(LogLevel::Info, ["vehicle: not a car or motorbike; left to the game", "vehicle: a car", "vehicle: a motorbike"][s.kind as usize]);
+            }
         }
         let slow = fresh || s.clock >= s.slow_at;
         if slow {
