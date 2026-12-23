@@ -17,6 +17,11 @@ off*, *Autodrive: cruise* and *Autodrive: to the waypoint*.
 Close the game and put the folder `betterdriving` into `mods/scripts/`, beside `ViceMenu.asi`'s `mods` folder:
 `mods/scripts/betterdriving/main.lua`.
 
+## Controllers
+
+Xbox, PlayStation (DualSense, DualShock 4) and other pads all work: throttle and handbrake are read from the game's
+own controls, and autodrive's brake is the pad's left trigger (LT on Xbox, L2 on PlayStation).
+
 ## What differs from the PengVIn version
 
 - **No Sport gearbox.** It writes to the game's memory, which a Lua mod cannot do.
